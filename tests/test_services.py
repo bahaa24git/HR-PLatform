@@ -96,9 +96,14 @@ class ServicesTest(unittest.TestCase):
 
     def test_leave_approval_balance_history_and_replay(self):
         ident=self.leave()
-        balance_before=dashboard(self.db,self.nora)['leave_balance']
+        # The deduction applies to the leave's own calendar year, which may differ
+        # from the current year near year-end (the request is dated today+40 days).
+        year=int(one(self.db,'SELECT start FROM leave_requests WHERE id=?',(ident,))['start'][:4])
+        remaining=lambda:one(self.db,'SELECT entitlement-used AS n FROM leave_balances WHERE employee_id=6 AND year=?',(year,))['n']
+        balance_before=remaining()
         decide_leave(self.db,self.leader,ident,{'decision':'Approved','reason':'Enjoy your time off'})
-        self.assertEqual(balance_before-1,dashboard(self.db,self.nora)['leave_balance'])
+        self.assertEqual(balance_before-1,remaining())
+        if year==date.today().year:self.assertEqual(balance_before-1,dashboard(self.db,self.nora)['leave_balance'])
         self.assertEqual(1,one(self.db,'SELECT COUNT(*) AS n FROM approval_history WHERE request_id=?',(ident,))['n'])
         with self.assertRaises(Problem): decide_leave(self.db,self.hr,ident,{'decision':'Approved'})
 

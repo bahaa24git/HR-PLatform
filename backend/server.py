@@ -90,7 +90,9 @@ class Handler(BaseHTTPRequestHandler):
             if method!='GET':
                 self.origin_check()
                 p=self.read_body()
-                if path!='/api/ai':db.execute('BEGIN IMMEDIATE')
+                # Requests that wait on an external AI provider must not hold the
+                # SQLite write lock during the network call.
+                if path!='/api/ai' and not path.endswith('/ai-assist'):db.execute('BEGIN IMMEDIATE')
             else: p={}
             result,extra=self.api(db,method,path,p)
             db.commit()
@@ -109,7 +111,10 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             db.rollback()
             # Exception messages and tracebacks may contain private values.
-            print('Unhandled API error: '+str(type(__import__('sys').exception()).__name__),flush=True)
+            kind=type(__import__('sys').exception()).__name__
+            from .telemetry import record_error
+            record_error(kind)
+            print('Unhandled API error: '+kind,flush=True)
             self.reply({'error':'The operation failed. Please try again.'},500)
         finally: db.close()
 
@@ -248,7 +253,7 @@ class Handler(BaseHTTPRequestHandler):
         raise Problem('Endpoint not found.',404)
 
     def static(self,path):
-        files={'/':'index.html','/index.html':'index.html','/app.js':'app.js','/styles.css':'styles.css','/dark-workspace.css':'dark-workspace.css','/ui.js':'ui.js','/business-ui.js':'business-ui.js','/people-ui.js':'people-ui.js','/translations.js':'translations.js','/report-format.js':'report-format.js'}
+        files={'/':'index.html','/index.html':'index.html','/app.js':'app.js','/styles.css':'styles.css','/dark-workspace.css':'dark-workspace.css','/ui.js':'ui.js','/business-ui.js':'business-ui.js','/people-ui.js':'people-ui.js','/translations.js':'translations.js','/report-format.js':'report-format.js','/intelligence-ui.js':'intelligence-ui.js','/intelligence.css':'intelligence.css'}
         if path not in files: return self.reply({'error':'Not found'},404)
         target=ROOT/'frontend'/files[path]
         payload=target.read_bytes()
@@ -267,10 +272,14 @@ def main():
     parser.add_argument('--init-only',action='store_true')
     parser.add_argument('--demo',action='store_true',help='Explicitly seed the legacy starter demo in the selected database.')
     parser.add_argument('--no-demo',action='store_true')
+    parser.add_argument('--no-scheduler',action='store_true',help='Do not start the background automation scheduler.')
     args=parser.parse_args()
     database.initialize(demo=args.demo and not args.no_demo)
     if args.init_only:
         print('Database initialized.'); return
+    if not args.no_scheduler and os.getenv('NORTHSTAR_SCHEDULER','1')!='0':
+        from .automation import start_scheduler
+        start_scheduler(database.connect)
     server=ThreadingHTTPServer((args.host,args.port),Handler)
     print(f'Northstar People ready at http://{args.host}:{args.port}',flush=True)
     print('Demo seeding is opt-in. Fictional employees are added only when --demo is supplied.',flush=True)

@@ -200,7 +200,7 @@ def validate(fields,payload,partial=False):
         val=payload.get(key)
         if val is None or val=='':
             if field['required']: raise Problem(field['label']+' is required.')
-            result[key]=None if field.get('reference') or field['type'] in ('employee','department','position','team','period','date','project') else (0 if field['type']=='checkbox' else '')
+            result[key]=None if field.get('reference') or field['type'] in ('employee','department','position','team','period','date','project') else (0 if field['type']=='checkbox' else '[]' if field['type']=='list' else '')
             continue
         typ=field['type']
         if typ in ('number','employee','department','position','team','period','course','job','candidate','leave_type','project'):
@@ -693,9 +693,9 @@ def dashboard(db,u,filters=None):
     plans=[r for r in rows(db,'SELECT * FROM learning_plans') if r['employee_id'] in sids]
     kpis=[r for r in rows(db,'SELECT * FROM kpis') if r['employee_id'] in sids]
     current_period=one(db,'SELECT id FROM performance_periods WHERE start<=? AND end>=? ORDER BY start DESC LIMIT 1',(today,today))
-    current_kpis=[k for k in kpis if current_period and k['period_id']==current_period['id'] and k['status']=='Approved']
-    weight=sum(k['weight'] for k in current_kpis)
-    score=round(sum(min(1,k['actual']/k['target'] if k['direction']=='higher' else k['target']/max(k['actual'],.001)) * k['weight'] for k in current_kpis)/weight*100) if weight else None
+    current_kpis=[k for k in kpis if current_period and k['period_id']==current_period['id'] and k['status'] in ('Approved','Completed')]
+    from .evaluations import weighted_score
+    score=weighted_score(current_kpis)
     dep=[]
     for d in rows(db,'SELECT * FROM departments'):
         members=[e for e in active if e['department_id']==d['id']]

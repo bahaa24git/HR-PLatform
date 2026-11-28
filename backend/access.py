@@ -111,4 +111,11 @@ def allowed_pages(db, user, business_catalog):
         pages.add('audit')
     if role in OWNER | HR:
         pages.add('terminations')
+    # Intelligence layer pages. Backend endpoints enforce the same rules.
+    if role != 'admin':
+        pages.update({'planner', 'documents', 'recommendations'})
+    if role not in ('admin', 'owner', 'executive'):
+        pages.add('evaluations')
+    if role in ('admin', 'owner', 'hr'):
+        pages.add('automations')
     return sorted(pages)

@@ -3,6 +3,10 @@ import json
 from .db import rows, one, insert
 
 def configure(db):
+    from .automation import ensure_defaults as automation_defaults
+    from .documents import ensure_defaults as document_defaults
+    if one(db,"SELECT name FROM sqlite_master WHERE name='automations'"):automation_defaults(db)
+    if one(db,"SELECT name FROM sqlite_master WHERE name='document_categories'"):document_defaults(db)
     db.execute('INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)',('approval_role',json.dumps('hr')))
     first_hr_role=not one(db,"SELECT id FROM roles WHERE id='hr'")
     for role,label in [('owner','Company Owner'),('hr','HR Administrator'),('manager','Department Manager'),('leader','Team Leader'),('employee','Employee')]:

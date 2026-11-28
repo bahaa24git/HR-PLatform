@@ -8,7 +8,14 @@ from .business import audit, validate_task, task_assignees, MANAGERS
 def assigned_leader(db,u,eid):
     employee=one(db,'SELECT team_id,leader_id FROM employees WHERE id=?',(int(eid),))
     team=one(db,'SELECT leader_id FROM teams WHERE id=?',(employee['team_id'],)) if employee else None
-    return bool(employee and int(eid)!=u['employee_id'] and (team['leader_id'] if team and team['leader_id'] else employee['leader_id'])==u['employee_id'] and u['role'] in ('leader','sales_leader'))
+    if not (employee and int(eid)!=u['employee_id'] and (team['leader_id'] if team and team['leader_id'] else employee['leader_id'])==u['employee_id'] and u['role'] in ('leader','sales_leader')):return False
+    # Reporting hierarchy: a team leader never sets objectives for, or evaluates,
+    # their own line manager or people in senior/HR roles, even when those people
+    # are recorded as members of the leader's team.
+    leader=one(db,'SELECT manager_id FROM employees WHERE id=?',(u['employee_id'],))
+    if leader and leader['manager_id']==int(eid):return False
+    if one(db,"SELECT 1 FROM teams WHERE manager_id=? AND id=?",(int(eid),employee['team_id'])):return False
+    return not one(db,"SELECT 1 FROM users WHERE employee_id=? AND role IN ('owner','hr','manager','sales_manager','executive','admin')",(int(eid),))
 
 def owner_guard(u,table):
     require(not (u['role']=='owner' and table in ('leave_requests','attendance','resignations','learning_plans','reports','kpis','payroll','salary_components')),'The owner account is for company oversight; personal employee workflows are unavailable.')
@@ -34,7 +41,16 @@ def before_update(db,u,table,ident,p):
     owner_guard(u,table)
     r=one(db,f'SELECT * FROM {table} WHERE id=?',(ident,));require(r is not None,'Record not found.',404)
     if table=='kpis':
+        if r['employee_id']==u['employee_id']:
+            # The evaluated employee may only ask for a review; they never record
+            # their own results, targets or weights (no self-evaluation).
+            editable={k for k in p if k not in ('comment','justification','confirmed')}
+            require(editable<={'status'} and p.get('status')=='Review requested','You can request a review of your objective, but you cannot record or change your own results.')
+            return r
         require(assigned_leader(db,u,r['employee_id']),'Only the assigned team leader can edit this employee’s KPIs.')
+        from .evaluations import frozen
+        if any(k in p for k in ('target','weight','actual','direction','title','period_id')):
+            require(not frozen(db,r['employee_id'],r['period_id']),'These evaluation factors are locked while the evaluation is under approval, published or under appeal. Changes require an appeal-ordered reevaluation.',409)
         threshold=settings(db)['kpi_change_threshold'];changes=[]
         for key in ('target','weight'):
             if key not in p:continue
@@ -47,7 +63,7 @@ def before_update(db,u,table,ident,p):
     if table=='learning_plans':require(assigned_leader(db,u,r['employee_id']),'Employees can track plans but cannot edit them; only the assigned team leader may edit a plan.')
     if table=='tasks':
         from .work_access import supervises_work, manages_project
-        structural=('employee_id','team_id','project_id','complexity','title','due','priority','estimated_hours')
+        structural=('employee_id','team_id','project_id','complexity','title','due','priority','estimated_hours','required_skills')
         if any(k in p and p[k]!=r.get(k) for k in structural):
             require(u['role'] in MANAGERS+['hr'] and supervises_work(db,u,r['employee_id'],r['project_id']),'Only the responsible supervisor or assigned project manager may change task planning.')
         if any(k in p for k in ('employee_id','team_id','complexity','project_id')):validate_task(db,u,p,r)
@@ -74,6 +90,10 @@ def after_create(db,u,table,ident,p):
 
 def after_update(db,u,table,ident,p,before):
     audit(db,u,table,ident,'Updated',before,p,str(p.get('justification','')))
+    if table=='tasks':
+        from .automation import on_event
+        task=one(db,'SELECT id,project_id,status,due,employee_id FROM tasks WHERE id=?',(ident,))
+        if task and task['project_id']:on_event(db,'task.changed',task)
 
 def discussion(db,u,method,p):
     eid=int(p.get('employee_id',u['employee_id']))

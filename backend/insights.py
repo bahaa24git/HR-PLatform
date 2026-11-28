@@ -89,8 +89,8 @@ def performance_insights(db,u,filters=None):
         if p['end']<(filters.get('start') or '0001-01-01') or p['start']>(filters.get('end') or '9999-12-31'):continue
         relevant=[k for k in kpis if k['period_id']==p['id']]
         approved=[k for k in relevant if k['status'] in ('Approved','Completed')]
-        total=sum(k['weight'] for k in approved)
-        score=round(sum(min(1,k['actual']/k['target'] if k['direction']=='higher' else k['target']/max(k['actual'],.001))*k['weight'] for k in approved)/total*100,1) if total else None
+        from .evaluations import weighted_score
+        score=weighted_score(approved)
         summary.append(dict(period=p['name'],start=p['start'],end=p['end'],score=score,objectives=len(approved),statuses={status:sum(k['status']==status for k in relevant) for status in ('Proposed','Review requested','Approved','Completed','Rejected')},pending=sum(k['status'] in ('Proposed','Review requested') for k in relevant)))
     return {'periods':summary,'report_months':sorted(set(r['month'] for r in reports)), 'notes':[r for r in rows(db,'SELECT * FROM performance_notes ORDER BY id DESC') if r['employee_id'] in scope_ids(db,u)]}
 

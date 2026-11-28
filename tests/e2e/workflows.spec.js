@@ -66,7 +66,7 @@ test('system admin and sales leader navigation matches API permissions',async({p
  await expect(page.locator('.sidebar [data-page="employees"]')).toHaveCount(0);
  await expect(page.locator('.sidebar [data-page="projects"]')).toHaveCount(0);
  await page.goto('/#payroll');await expect(page.locator('#breadcrumb-page')).toHaveText('Overview');
- const boot=await page.request.get('/api/bootstrap');expect(boot.ok()).toBeTruthy();const data=await boot.json();expect(data.allowed_pages).toEqual(['dashboard','users']);expect(data.catalog).toEqual({});expect(data.business_catalog).toEqual({});expect(data.lookups.employees).toBeUndefined();
+ const boot=await page.request.get('/api/bootstrap');expect(boot.ok()).toBeTruthy();const data=await boot.json();expect(data.allowed_pages).toEqual(['automations','dashboard','users']);expect(data.catalog).toEqual({});expect(data.business_catalog).toEqual({});expect(data.lookups.employees).toBeUndefined();
  expect((await page.request.get('/api/resources/employees')).status()).toBe(403);
  expect((await page.request.get('/api/business/projects')).status()).toBe(403);
  expect((await page.request.get('/api/settings')).status()).toBe(403);

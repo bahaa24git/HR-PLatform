@@ -57,7 +57,8 @@ class DemoCompanyTest(unittest.TestCase):
     def test_system_admin_has_technical_accounts_only(self):
         admin=self.user('tarek.mostafa@northstar.demo')
         data=bootstrap(self.db,admin)
-        self.assertEqual(['dashboard','users'],data['allowed_pages'])
+        # Automations is a technical status page (job health only, no business records).
+        self.assertEqual(['automations','dashboard','users'],data['allowed_pages'])
         self.assertEqual({},data['business_catalog'])
         self.assertEqual({},data['catalog'])
         self.assertEqual({'roles'},set(data['lookups']))

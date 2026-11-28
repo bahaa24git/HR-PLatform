@@ -37,4 +37,5 @@ CATALOG['tasks']['fields'].sort(key=lambda x:0 if x['name']=='team_id' else 1)
 CATALOG['tasks']['fields'][0]['required']=True
 CATALOG['tasks']['fields'].insert(0,dict(**f('project_id','Project','project',False),reference='projects'))
 CATALOG['tasks']['manage'] += ['project_manager','sales_leader','sales_manager']
+CATALOG['tasks']['fields'].append(f('required_skills','Required skills','list',False))
 CATALOG['courses']['fields'] += [f('provider','Provider','text',False),f('category','Category','text',False),f('description','Description','textarea',False),f('difficulty','Difficulty (1–5)','number'),f('target_roles','Target roles','text',False),f('completion_requirements','Completion requirements','textarea',False),f('status','Status','select',True,['Active','Archived'])]

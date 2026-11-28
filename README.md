@@ -139,6 +139,12 @@ Geofencing stays disabled until HR verifies the real authorized coordinates and 
 
 Onboarding applies for three calendar months from joining. Effective expiry is displayed without deleting completed records; explicit HR extensions are auditable.
 
+## Intelligence layer
+
+Version 15 adds role-specific dashboards, an upgraded **Ask AI** agent with secure tools and confirmed actions, workflow **Automations** with a recommendations inbox, **Documents** (classification, extraction, review and routing), **Skills & workload** (evidence-based development plans, leave-aware workload, fair task allocation, capacity forecasting) and a formal **Evaluations** workflow (independent approval, publication, appeals, preserved reevaluations). AI never scores, publishes, decides appeals, approves payroll or posts financial transactions.
+
+The automation scheduler starts with the server; use `--no-scheduler` to disable it. OCR for scanned documents is optional: put the Tesseract CLI (and Poppler `pdftoppm`) on the server PATH. See [Intelligence layer](docs/INTELLIGENCE.md) and the [implementation report](docs/IMPLEMENTATION_REPORT.md).
+
 ## AI advisor and generated reports
 
 The advisor supports OpenAI Responses-compatible providers and native Google Gemini. Configure private server-side settings in `.env`:
@@ -154,7 +160,7 @@ Use `auto`, `gemini` or `openai` for `AI_PROVIDER`. Leave `AI_BASE_URL` blank fo
 
 Without credentials, AI is explicitly unavailable; other application workflows remain usable. Provider errors are reported rather than replaced with fabricated answers. The legacy `AI_MODE=demo` setting does not enable simulated advisor responses.
 
-The advisor retrieves permission-scoped evidence, routes specialized HR/business intents and coordinates multi-intent context in one configured model request. It has no tools to approve payroll, change business records or make final employment decisions. Anonymous survey identities and raw responses are excluded.
+The advisor retrieves permission-scoped evidence, routes specialized HR/business intents and coordinates multi-intent context in one configured model request. Its tools read permission-scoped records; write tools only prepare proposals that the signed-in user must confirm. It cannot approve payroll, decide evaluations or appeals, or make employment decisions. Anonymous survey identities and raw responses are excluded.
 
 Conversation history is saved per account on the server and restored after reload. Switching accounts loads only the signed-in account's history. Generated reports support structured tables, charts, preview controls and downloadable PDFs. New report snapshots survive ordinary record edits while ownership, role/project scope and campaign-capability checks remain enforced. Legacy reports without permission snapshots may require regeneration.
 
@@ -184,12 +190,20 @@ backend/report_schema.py      Structured report schema and validation
 backend/system_reports.py     Application records composed as reports
 backend/report_pdf.py         Shared PDF rendering
 backend/storage.py            Database-local private uploads and legacy reads
-backend/migrations/           Additive migrations 001 through 014
+backend/evaluations.py        Evaluation approval, publication and appeals
+backend/ai_tools.py           Schema-validated agent tools and confirmed proposals
+backend/automation.py         Automation engine, scheduler and recommendations
+backend/documents.py          Document classification, extraction and routing
+backend/planner.py            Skills, development plans, workload and capacity
+backend/dashboards.py         Role-specific dashboards
+backend/migrations/           Additive migrations 001 through 015
 frontend/app.js               Shell, expandable navigation and dashboards
 frontend/people-ui.js         HR workflows and advisor interface
 frontend/business-ui.js       CRM, projects, finance and insights
 frontend/styles.css           Shared responsive styles
 frontend/dark-workspace.css   Dark UI theme
+frontend/intelligence-ui.js   Dashboards, Ask AI, evaluations, planner, documents
+frontend/intelligence.css     Styles for the intelligence screens
 ```
 
 Migrations retain legacy IDs and business records. New versions 012-014 add holidays/correction history, campaign extension explanations, invoices/receipt allocation and career paths. The initializer creates migration backups; do not delete or reseed an existing database to upgrade it. Restart the backend to apply pending additive migrations.

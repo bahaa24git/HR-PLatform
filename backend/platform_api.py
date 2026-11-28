@@ -32,7 +32,7 @@ def bootstrap(db,u):
     if 'leads' in catalog:
         for f in catalog['leads']['fields']:
             if f['name']=='status':f['options']=[r['name'] for r in rows(db,'SELECT name FROM lead_statuses ORDER BY position')]
-    return {'user':u,'catalog':{k:v for k,v in CATALOG.items() if k in hr_modules(u['role'])},'business_catalog':catalog,'allowed_pages':allowed_pages(db,u,catalog),'lookups':look,'settings':config,'agents':AGENTS,'ai':configuration(),'report_templates':templates,'monthly_survey_submitted':bool(one(db,'SELECT 1 FROM monthly_survey_receipts WHERE user_id=? AND month=?',(u['id'],company_today(db).strftime('%Y-%m'))))}
+    return {'user':u,'catalog':{k:v for k,v in CATALOG.items() if k in hr_modules(u['role'])},'business_catalog':catalog,'allowed_pages':allowed_pages(db,u,catalog),'lookups':look,'settings':config,'agents':AGENTS,'ai':configuration(),'report_templates':templates,'ai_suggestions':__import__('backend.ai',fromlist=['suggestions']).suggestions(db,u) if u['role']!='admin' else [],'monthly_survey_submitted':bool(one(db,'SELECT 1 FROM monthly_survey_receipts WHERE user_id=? AND month=?',(u['id'],company_today(db).strftime('%Y-%m'))))}
 
 def attachment(db,u,method,entity,ident,p):
     record=b.record(db,u,entity,ident)
@@ -54,6 +54,36 @@ def route(db,u,method,path,p,raw_path):
     parts=path.strip('/').split('/')[1:]
     query={k:v[0] for k,v in parse_qs(urlsplit(raw_path).query).items()}
     if path=='/api/bootstrap' and method=='GET':return bootstrap(db,u),None
+    head=parts[0] if parts else ''
+    if head=='evaluations':
+        from .evaluations import route as evaluation_route
+        return evaluation_route(db,u,method,parts,p,query),None
+    if head=='planner':
+        from .planner import route as planner_route
+        return planner_route(db,u,method,parts,p,query),None
+    if head in ('automations','recommendations'):
+        from .automation import route as automation_route
+        return automation_route(db,u,method,parts,p,query),None
+    if head in ('intake','document-categories','expense-claims','vendor-bills','bank-transactions'):
+        from . import documents
+        if head=='intake' and len(parts)==3 and parts[2]=='file' and method=='GET':return documents.download(db,u,int(parts[1]))
+        return documents.route(db,u,method,parts,p,query),None
+    if parts==['dashboards','role'] and method=='GET':
+        from .dashboards import role_dashboard
+        return role_dashboard(db,u,query),None
+    if parts[:2]==['ai','tools']:
+        from .ai_tools import public_catalog, call as call_tool
+        from .ai import suggestions
+        require(u['role']!='admin','System administrators do not have business-data access.')
+        if len(parts)==2 and method=='GET':return {'tools':public_catalog(db,u),'suggestions':suggestions(db,u)},None
+        if len(parts)==3 and method=='POST':
+            arguments=p.get('arguments',{})
+            return call_tool(db,u,parts[2],arguments if isinstance(arguments,dict) else None,str(p.get('conversation_id',''))[:80]),None
+    if parts[:2]==['ai','actions']:
+        from .ai_tools import list_actions, decide_action
+        require(u['role']!='admin','System administrators do not have business-data access.')
+        if len(parts)==2 and method=='GET':return list_actions(db,u,query.get('status')),None
+        if len(parts)==3 and method=='POST':return decide_action(db,u,int(parts[2]),p),None
     if path=='/api/notifications' and method=='GET':
         require(u['role']!='admin','System administrators do not receive employee workflow notifications.')
         b.reminders(db,u)

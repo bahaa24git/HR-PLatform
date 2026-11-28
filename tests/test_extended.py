@@ -25,7 +25,7 @@ class ExtendedTest(unittest.TestCase):
         self.hr=next(u for u in users if u['role']=='hr');self.nora=next(u for u in users if u['employee_id']==6);self.owner=next(u for u in users if u['role']=='owner');self.leader=next(u for u in users if u['employee_id']==4)
     def tearDown(self): self.db.close()
     def test_migrations_role_specific_templates_and_notes(self):
-        self.assertEqual(list(range(1,15)),[r['version'] for r in rows(self.db,'SELECT * FROM schema_versions')])
+        self.assertEqual(list(range(1,16)),[r['version'] for r in rows(self.db,'SELECT * FROM schema_versions')])
         self.assertGreaterEqual(len(rows(self.db,'SELECT * FROM kpi_templates')),15)
         apply_templates(self.db,self.leader,{'employee_id':6})
         self.assertEqual(9,one(self.db,'SELECT COUNT(*) AS n FROM kpis WHERE employee_id=6')['n'])
